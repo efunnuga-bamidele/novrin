@@ -194,7 +194,8 @@ ns enable backups; rc=$?
 result "enable backups after setup turns both timers on" $?
 
 # R51-1: run as the nightly service runs it, with no $HOME: restic still gets a cache folder
-env -u HOME -u XDG_CACHE_HOME -u RESTIC_CACHE_DIR USB_PRESENT=1 bash -c '"$0" backup run > "$1" 2> "$2"' "${BIN}" "${OUT}" "${ERR}"; rc=$?
+: > "${CALLS}"
+env -u HOME -u XDG_CACHE_HOME -u RESTIC_CACHE_DIR USB_PRESENT=1 "${BIN}" backup run > "${OUT}" 2> "${ERR}"; rc=$?
 [[ ${rc} -eq 0 ]] && called "^restic backup .*CACHE=${T}/var/cache/novrin-backup\$" && [[ -d "${T}/var/cache/novrin-backup" ]]
 result "backup run without \$HOME gives restic its own cache folder" $?
 grep -qx 'CacheDirectory=novrin-backup' "${SRV}/systemd/novrin-backup.service" \
