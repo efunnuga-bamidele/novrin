@@ -106,13 +106,16 @@ address.
   Tailscale app, logged in to Tailscale, needs no open ports), or ask your provider for a public
   IPv4 address.
 - `dns`: whether the public name resolves to the public address (`ok`, `mismatch`, `unset`).
+- `home_network`: `public` means Shield's firewall blocks other devices on this network, and with them
+  every port forward. At home, run `sudo novrin-server home-network on`.
 - `forward.443/tcp`, `forward.3478/udp`, `forward.51820/udp`: `upnp-mapped` when the router lists
   a UPnP mapping, else `unknown`. When there is no CGNAT, forward these three ports on the router
   to this machine's LAN address. They cannot be tested from inside your network: check from a phone
   on mobile data with Wi-Fi off.
 
 Setting a public name switches on a weekly check (`novrin-reach-check.timer`) that alerts through
-ntfy when the network is behind CGNAT or the name does not point at your address.
+ntfy when the network is behind CGNAT, the name does not point at your address, or the firewall
+treats the network as public.
 
 ## Exit node
 

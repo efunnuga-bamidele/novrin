@@ -25,6 +25,22 @@ In your router's settings, forward **UDP port 51820** to this machine's LAN addr
 the VPN works on your home network only. Give the machine a fixed LAN address (a DHCP reservation in
 the router) so the forward keeps pointing at it.
 
+### Your Wi-Fi must be a home network
+
+Shield's firewall has two modes. On a public network it drops everything other devices send,
+including the VPN and whatever your router forwards. `novrin-server` warns when that is so (when you
+turn on the VPN or an app, in `novrin-server reach-check`, and on the Novrin Server page in Cockpit).
+While this machine is on your home network, run:
+
+```
+sudo novrin-server home-network on
+```
+
+This marks only the network you are on now; every other network keeps Shield's mode. Devices on it
+can then reach your apps, the VPN, SSH when it is on, and any program that listens on port 1025 or
+higher. Wi-Fi without a password is refused. `novrin-server home-network status` shows the state, and
+`sudo novrin-server home-network off` makes the network public again.
+
 ### The endpoint is your public name
 
 Devices connect to the server's public name (`NOVRIN_PUBLIC_NAME` in

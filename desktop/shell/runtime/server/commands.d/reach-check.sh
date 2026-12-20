@@ -41,12 +41,14 @@ cmd_main() {
     else dns=mismatch
     fi
 
+    lan_network
     forwards="$(upnpc -l 2>/dev/null || true)"
     echo "public_name=${name:-unset}"
     echo "router_wan=${wan}"
     echo "public_ip=${pub}"
     echo "cgnat=${cgnat}"
     echo "dns=${dns}"
+    echo "home_network=${LAN_STATE}"
     for port in 443/tcp 3478/udp 51820/udp; do
         if grep -qiE "^ *[0-9]+ +${port#*/} +${port%/*}->" <<< "${forwards}"; then fw=upnp-mapped; else fw=unknown; fi
         echo "forward.${port}=${fw}"
@@ -73,6 +75,11 @@ cmd_main() {
         unset) problems+=("no public name"); echo "No public name: novrin-server public-name <name>, or novrin-server duckdns <subdomain>." ;;
         unknown) problems+=("the public name could not be checked") ;;
     esac
+    if [[ "${LAN_STATE}" == public ]]; then  # R52-1: the port forwards end at a firewall that drops them
+        problems+=("the firewall treats ${LAN_NAME} as a public network and blocks the VPN")
+        warn_public_network "the VPN and your apps"
+        echo
+    fi
     echo "Port forwards cannot be tested from inside: check from a phone on mobile data (Wi-Fi off)."
 
     if (( notify && ${#problems[@]} > 0 )); then

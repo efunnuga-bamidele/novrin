@@ -126,6 +126,7 @@ vpn_enable() {
     refresh_homepage
     echo "The VPN server is on (UDP ${VPN_PORT}, endpoint ${e:-not set: your LAN address})."
     echo "On your router, forward UDP ${VPN_PORT} to this machine. Add a device: novrin-server vpn add-device <name>"
+    lan_network; warn_public_network "the VPN"
 }
 
 vpn_disable() {

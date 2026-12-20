@@ -69,6 +69,7 @@ const cases = [
     ["headscale nodes", B.headscaleNodes(), [[N, "headscale", "nodes"], R, null]],
     ["garage init", B.garageInit(), [[N, "garage", "init"], R, null]],
     ["garage init capacity buckets", B.garageInit("500G", ["photos", "backups"]), [[N, "garage", "init", "--capacity", "500G", "photos", "backups"], R, null]],
+    ["home-network on", B.homeNetworkOn(), [[N, "home-network", "on"], R, null]],
     ["reach-check", B.reachCheck(), [[N, "reach-check"], R, null]],
     ["autoupdate status", B.autoupdateStatus(), [[N, "autoupdate", "status"], T, null]],
     ["autoupdate now", B.autoupdateNow(), [[N, "autoupdate", "now"], R, null]],
@@ -337,6 +338,13 @@ check("the Public name panel has the Remote access card; its buttons go through 
      html.includes('id="remote-state"'), html.includes('id="remote-on"'), html.includes('id="remote-off"'), /\bwireRemote\(\);/.test(js),
         /act\(build\(\)\)/.test(js.slice(js.indexOf("function wireRemote"))), /\["#remote-on", B\.remoteOn\], \["#remote-off", B\.remoteOff\]/.test(js)],
     [true, true, true, true, true, true, true, true]);
+// R52-1: the notice that the firewall blocks other devices.
+check("home network: a hidden notice above the panels, filled on every overview, read when the page opens",
+    [/<section class="card home-net" id="home-net" hidden[\s\S]*?id="home-net-on"[\s\S]*?<\/section>\s*<main>/.test(html),
+     /homeNetwork\(ov\.home_network\);\s*return ov;/.test(js), /show\("apps"\);\s*overview\(\)\.catch/.test(js), /wireHomeNetwork\(\);/.test(js)], [true, true, true, true]);
+check("home network: only \"public\" shows it, an open Wi-Fi gets no button, and the change is asked about first",
+    [/hn\.state === "public"/.test(js), /\$\("#home-net-on"\)\.hidden = !!homeNet\.open/.test(js),
+     /await ask\(\{[\s\S]{0,700}if \(!ok\) return;\s*await act\(B\.homeNetworkOn\(\)\)/.test(js)], [true, true, true]);
 check("act() confirms DESTRUCTIVE actions", /async function act\(cmd\) \{\s*if \(C\.DESTRUCTIVE\.has\(cmd\.action\)\)/.test(js), true);
 check("the VPN QR is an image from a Blob URL", /new Blob\(\[dev\.qr_svg\]/.test(js) && /URL\.createObjectURL/.test(js), true);
 check("the VPN panel lists vpn list's devices, each with a Remove that goes through act()",

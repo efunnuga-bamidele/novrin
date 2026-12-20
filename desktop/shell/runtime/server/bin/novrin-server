@@ -354,6 +354,45 @@ firewall_service() {  # firewall_service add|remove SERVICE: permanent and runti
     firewall-cmd -q --permanent --policy="${POLICY}" "--$1-service=$2" || true
     firewall-cmd -q --policy="${POLICY}" "--$1-service=$2" || true
 }
+# The network this machine is on and what Shield's firewall makes of it (R52-1). LAN_STATE: home (its
+# devices reach the server), public (Shield drops everything they send) or unknown (no network, no
+# answer, or a zone of the owner's). A home link wins over a public one, then the default route's link.
+HOME_ZONE=novrin-home PUBLIC_ZONE=novrin-public
+LAN_STATE=unknown LAN_UUID="" LAN_NAME="" LAN_DEV="" LAN_ZONE="" LAN_TYPE="" LAN_OPEN=no
+lan_network() {
+    local uuid type dev zone state rank best=0 route
+    LAN_STATE=unknown LAN_UUID="" LAN_NAME="" LAN_DEV="" LAN_ZONE="" LAN_OPEN=no
+    route="$(ip -4 route show default 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p')" || true
+    while IFS=: read -r uuid type dev; do
+        case "${type}" in 802-3-ethernet|802-11-wireless) ;; *) continue ;; esac
+        zone="$(firewall-cmd --get-zone-of-interface="${dev}" 2>/dev/null)" || zone=""
+        case "${zone}" in
+            "${HOME_ZONE}") state=home rank=5 ;;
+            "${PUBLIC_ZONE}") state=public rank=3 ;;
+            *) state=unknown rank=1 ;;
+        esac
+        ! grep -qxF -- "${dev}" <<< "${route}" || rank=$((rank + 1))
+        (( rank > best )) || continue
+        # shellcheck disable=SC2034 # LAN_ZONE: read by commands.d/home-network.sh
+        best="${rank}" LAN_STATE="${state}" LAN_UUID="${uuid}" LAN_DEV="${dev}" LAN_ZONE="${zone}" LAN_TYPE="${type}"
+    done < <(nmcli -t -f UUID,TYPE,DEVICE connection show --active 2>/dev/null || true)
+    [[ -n "${LAN_UUID}" ]] || return 0
+    LAN_NAME="$(nmcli -e no -g connection.id connection show "${LAN_UUID}" 2>/dev/null)" || LAN_NAME="${LAN_DEV}"
+    if [[ "${LAN_TYPE}" == 802-11-wireless ]]; then  # WPA only: no password, OWE and WEP count as open
+        case "$(nmcli -e no -g 802-11-wireless-security.key-mgmt connection show "${LAN_UUID}" 2>/dev/null || true)" in
+            wpa-*|sae) ;;
+            *) LAN_OPEN=yes ;;
+        esac
+    fi
+}
+warn_public_network() {  # warn_public_network WHAT: after lan_network; says nothing unless the network is public
+    [[ "${LAN_STATE}" == public ]] || return 0
+    echo
+    echo "WARNING: Shield's firewall treats \"${LAN_NAME}\" as a public network, so it blocks $1 for every"
+    echo "other device on it, and for anything your router forwards here. Tailscale still works."
+    if [[ "${LAN_OPEN}" == yes ]]; then echo "This Wi-Fi has no strong password, so it should stay public."
+    else echo "If \"${LAN_NAME}\" is your home network: sudo novrin-server home-network on"; fi
+}
 invoking_user() {
     if [[ -n "${SUDO_USER:-}" && "${SUDO_USER}" != root ]]; then echo "${SUDO_USER}"
     elif [[ -n "${PKEXEC_UID:-}" ]]; then getent passwd "${PKEXEC_UID}" | cut -d: -f1
@@ -460,6 +499,7 @@ enable_app() {  # enable_app ID [dependency-of]
     echo "${A_NAME} is on: $(where_of)"
     echo "Memory: ${A_RAM}. The first start downloads the image and can take a few minutes."
     [[ -f "${SECRETS}/${id}.env" ]] && echo "Credentials: sudo novrin-server secret ${id}"
+    if [[ -n "$(url_of)" ]]; then lan_network; warn_public_network "${A_NAME}"; fi
     return 0
 }
 vpn_cmd() {  # vpn_cmd FUNCTION [ARGS...]: run a function of commands.d/vpn.sh
@@ -853,14 +893,20 @@ ov_ca() {
     jq -n --arg fp "$(ca_fingerprint 2>/dev/null || true)" --arg url "https://$(server_name)/novrin-ca.crt" \
         '{present: true, fingerprint: (if $fp == "" then null else $fp end), url: $url}'
 }
+ov_home_network() {  # home, public or unknown, and whether the Wi-Fi is too open to be made home
+    lan_network
+    jq -n --arg state "${LAN_STATE}" --arg name "${LAN_NAME}" --argjson open "$([[ "${LAN_OPEN}" == yes ]] && echo true || echo false)" \
+        '{state: $state, connection: (if $name == "" then null else $name end), open: $open}'
+}
 cmd_overview() {
     jq -n --arg server_name "$(server_name)" --arg public_name "$(ov_public_name)" \
         --argjson remote "$(ov_part "" ov_remote)" --argjson ssh "$(ov_part ssh ov_ssh)" \
         --argjson exit_node "$(ov_part exit-node ov_exit_node)" --argjson vpn "$(ov_part vpn ov_vpn)" \
         --argjson backup "$(ov_part backup ov_backup)" --argjson autoupdate "$(ov_part autoupdate ov_autoupdate)" \
-        --argjson ca "$(ov_part "" ov_ca)" \
+        --argjson ca "$(ov_part "" ov_ca)" --argjson home_network "$(ov_part "" ov_home_network)" \
         '{server_name: $server_name, remote: $remote, public_name: (if $public_name == "" then null else $public_name end),
-          ssh: $ssh, exit_node: $exit_node, vpn: $vpn, backup: $backup, autoupdate: $autoupdate, ca: $ca}'
+          ssh: $ssh, exit_node: $exit_node, vpn: $vpn, backup: $backup, autoupdate: $autoupdate, ca: $ca,
+          home_network: $home_network}'
 }
 
 case "${1:-}" in

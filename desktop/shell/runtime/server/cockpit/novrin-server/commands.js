@@ -166,6 +166,7 @@
             return root("garageInit", b.join(" "), ["garage", "init", ...(capacity ? ["--capacity", size(capacity)] : []), ...b]);
         },
         reachCheck: () => root("reachCheck", "", ["reach-check"]),
+        homeNetworkOn: () => root("homeNetworkOn", "", ["home-network", "on"]),
         autoupdateStatus: () => user("autoupdateStatus", "", ["autoupdate", "status"]),
         autoupdateNow: () => root("autoupdateNow", "this server", ["autoupdate", "now"]),
         pin: (id) => root("pin", appId(id), ["pin", id]),
