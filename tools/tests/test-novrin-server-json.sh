@@ -151,7 +151,7 @@ ns enable nextcloud --json > /dev/null 2>&1; [[ $? -eq 2 ]]
 result "enable <id> with a stray flag shows the usage" $?
 
 # --- overview --json (R44-4) ------------------------------------------------------------------------
-OV_KEYS='["server_name","remote","public_name","ssh","exit_node","vpn","backup","autoupdate","ca"]'
+OV_KEYS='["server_name","remote","public_name","ssh","exit_node","vpn","backup","autoupdate","ca","home_network"]'
 O1="${WORK}/ov-fresh"; mkroot "${O1}"; : > "${UNITS}"
 NOVRIN_SERVER_ROOT="${O1}" ns overview --json && jq -e --argjson keys "${OV_KEYS}" '(keys_unsorted == $keys)
         and (.server_name | type == "string" and length > 0)

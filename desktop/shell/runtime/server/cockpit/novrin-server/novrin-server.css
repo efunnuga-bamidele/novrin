@@ -329,4 +329,4 @@ dialog[open] .dialog { animation: rise var(--nv-layout-ms) var(--nv-ease); }
 }
 
 /* R44-41: the local window's administrative-access bar, above the panels. */
-.admin-bar { margin: 0 0 18px; }
+.admin-bar, .home-net { margin: 0 0 18px; }

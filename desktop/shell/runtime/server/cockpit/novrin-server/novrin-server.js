@@ -170,7 +170,29 @@
     async function overview() {
         const ov = C.parse.overview(await act(B.overview()));
         if (typeof ov.server_name === "string") $("#server-name").textContent = ov.server_name;
+        homeNetwork(ov.home_network);
         return ov;
+    }
+    // R52-1: Shield's firewall drops what other devices send while it treats this network as public.
+    let homeNet = null;
+    function homeNetwork(hn) {
+        homeNet = hn && hn.state === "public" ? hn : null;
+        $("#home-net").hidden = !homeNet;
+        if (!homeNet) return;
+        $("#home-net-on").hidden = !!homeNet.open;
+        $("#home-net-text").textContent = `The firewall treats \u201c${fmt(homeNet.connection)}\u201d as a public network, so it blocks your apps and the VPN for other devices. Tailscale still works. `
+            + (homeNet.open ? "This Wi-Fi has no strong password, so it should stay public." : "If this is your home network, say so here.");
+    }
+    function wireHomeNetwork() {
+        $("#home-net-on").addEventListener("click", (e) => busy(e.currentTarget, $("#home-net"), async () => {
+            const ok = await ask({
+                title: "Is this your home network?", target: fmt(homeNet && homeNet.connection), okLabel: "Yes, this is home",
+                detail: "Every device on this network can then reach your apps, the VPN, SSH when it is on, and any program that listens on port 1025 or higher. Other networks stay as they are. To undo: sudo novrin-server home-network off",
+            });
+            if (!ok) return;
+            await act(B.homeNetworkOn());
+            await loadOverview();
+        }));
     }
     async function loadOverview() {
         const panel = $("#p-overview");
@@ -180,6 +202,7 @@
             ["Server name", ov.server_name],
             ["Remote access", ov.remote && (ov.remote.on ? `on, ${fmt(ov.remote.url)}` : "off")],
             ["Public name", ov.public_name],
+            ["This network", ov.home_network && ({ home: "home, other devices can connect", public: "public, other devices are blocked" }[ov.home_network.state] || "unknown")],
             ["SSH", ov.ssh && ov.ssh.on],
             ["Exit node", ov.exit_node && ov.exit_node.on],
             ["VPN", ov.vpn && (ov.vpn.enabled ? `on, port ${fmt(ov.vpn.port)}, ${fmt(ov.vpn.endpoint)}, ${fmt(ov.vpn.devices)} devices` : "off")],
@@ -614,6 +637,7 @@
     }
 
     wireLocal();
+    wireHomeNetwork();
     wireBackups();
     wireVpn();
     wireNames();
@@ -626,5 +650,6 @@
     wireExitNode();
     wireUpdates();
     show("apps");
+    overview().catch(() => {});  // the server's name and the home-network notice, on every panel
     fades();
 }());

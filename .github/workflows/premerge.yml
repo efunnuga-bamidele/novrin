@@ -222,6 +222,8 @@ jobs:
         run: bash tools/tests/test-novrin-server.sh
       - name: Novrin Server VPN (novrin-server vpn, the desktop app's contract, files and modes, dns53 hand-over)
         run: bash tools/tests/test-novrin-server-vpn.sh
+      - name: Novrin Server home network (warns when Shield blocks other devices; home-network on changes one connection)
+        run: bash tools/tests/test-novrin-server-home-network.sh
       - name: Novrin Server nightly backups (restic; USB mount unit never formatted, dumps, retention, restore dry run)
         run: bash tools/tests/test-novrin-server-backup.sh
       - name: Novrin Server admin commands (fail2ban bans and unban, Samba passwords on stdin only, VPN device QR as JSON)
@@ -321,7 +323,7 @@ jobs:
           tools/tests/test-memory-tuning.sh
           desktop/image/build_files/server.sh desktop/shell/runtime/server/bin/novrin-server tools/tests/test-novrin-server.sh
           desktop/shell/runtime/server/commands.d/*.sh tools/tests/test-novrin-server-vpn.sh tools/tests/test-novrin-server-backup.sh
-          tools/tests/test-novrin-server-admin.sh
+          tools/tests/test-novrin-server-admin.sh tools/tests/test-novrin-server-home-network.sh
           desktop/shell/runtime/server/prepare.d/*.sh desktop/shell/runtime/server/hooks.d/*.sh
           desktop/shell/runtime/server/config/mosquitto/entry.sh tools/tests/test-novrin-server-remote.sh tools/tests/test-echo-edition.sh tools/tests/test-server-apps.sh
           tools/build-server-manual.sh tools/tests/test-server-manual.sh tools/tests/test-server-ca-trust.sh tools/tests/test-server-cockpit-tls.sh tools/tests/test-server-selinux.sh tools/tests/test-server-control-launcher.sh tools/tests/test-server-cockpit-branding.sh tools/tests/test-novrin-server-json.sh tools/tests/test-server-db-guis.sh tools/tests/test-server-garage-mqtt-guis.sh
