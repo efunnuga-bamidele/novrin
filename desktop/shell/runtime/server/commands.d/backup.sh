@@ -52,6 +52,11 @@ bk_restic() {  # bk_restic TARGET ARGS...: restic on TARGET's repository
             RESTIC_REST_USERNAME="$(secret_get backups RESTIC_REST_USERNAME)"
             RESTIC_REST_PASSWORD="$(secret_get backups RESTIC_REST_PASSWORD)"
         fi
+        # R51-1: the nightly service has no $HOME, and restic 0.19 stops without a cache folder
+        if [[ -z "${RESTIC_CACHE_DIR:-}" && -z "${XDG_CACHE_HOME:-}" && -z "${HOME:-}" ]]; then
+            export RESTIC_CACHE_DIR="${ROOT}/var/cache/novrin-backup"
+            mkdir -p "${RESTIC_CACHE_DIR}" && chmod 0700 "${RESTIC_CACHE_DIR}"
+        fi
         RESTIC_REPOSITORY="$(bk_repo "${t}")" RESTIC_PASSWORD_FILE="${pw}" restic "${opt[@]}" "$@"
     )
 }
