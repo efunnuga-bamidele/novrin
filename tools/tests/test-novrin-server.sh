@@ -304,6 +304,22 @@ CENV="${T}/var/lib/novrin-server/caddy.env"
 ns prepare caddy && grep -qx 'NOVRIN_LAN6_PREFIXES=2001:db8:1:0::/64 2001:db8:a2:10::/64 2a02:8070:0:0::/64' "${CENV}"
 result "prepare caddy: the global IPv6 /64s of the LAN interfaces (not Tailscale, wg, podman, veth, waydroid, ULAs)" $?
 
+# R51-2: prepare caddy puts back the site of every app that is on: ntfy (on by default, never enabled),
+# Vaultwarden (enabled, its site missing), and refreshes a stale copy; an app that is off gets none.
+T6="${WORK}/root6"; mkroot "${T6}"
+mkdir -p "${T6}/etc/containers/systemd/novrin-vaultwarden.container.d" "${T6}/etc/novrin-server/caddy"
+: > "${T6}/etc/containers/systemd/novrin-vaultwarden.container.d/50-novrin-enable.conf"
+echo '# not in the catalog' > "${T6}/usr/share/novrin-server/caddy/apps/stray.caddyfile"
+NOVRIN_SERVER_ROOT="${T6}" ns prepare caddy; rc=$?
+[[ ${rc} -eq 0 ]] && cmp -s "${SRV}/caddy/apps/ntfy.caddyfile" "${T6}/etc/novrin-server/caddy/ntfy.caddyfile" \
+    && cmp -s "${SRV}/caddy/apps/vaultwarden.caddyfile" "${T6}/etc/novrin-server/caddy/vaultwarden.caddyfile" \
+    && [[ ! -e "${T6}/etc/novrin-server/caddy/adminer.caddyfile" && ! -e "${T6}/etc/novrin-server/caddy/stray.caddyfile" ]]
+result "prepare caddy puts back the sites of apps that are on (ntfy by default, Vaultwarden enabled), none for apps that are off or unknown" $?
+echo stale > "${T6}/etc/novrin-server/caddy/ntfy.caddyfile"
+NOVRIN_SERVER_ROOT="${T6}" ns prepare caddy
+cmp -s "${SRV}/caddy/apps/ntfy.caddyfile" "${T6}/etc/novrin-server/caddy/ntfy.caddyfile"
+result "prepare caddy refreshes a stale copy of an app's site" $?
+
 F2B="${T}/etc/fail2ban"
 ns enable fail2ban && called '^systemctl enable --now fail2ban.service$' \
     && cmp -s "${SRV}/config/fail2ban/jail.d/novrin.local" "${F2B}/jail.d/novrin.local" \

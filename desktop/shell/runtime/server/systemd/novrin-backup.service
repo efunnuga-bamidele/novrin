@@ -11,3 +11,7 @@ Type=oneshot
 ExecStart=/usr/bin/novrin-server backup run
 Nice=10
 IOSchedulingClass=idle
+# R51-1: a cache folder for restic (the service has no $HOME)
+CacheDirectory=novrin-backup
+CacheDirectoryMode=0700
+Environment=RESTIC_CACHE_DIR=%C/novrin-backup

@@ -20,7 +20,7 @@ cat > "${STUBS}/stub" <<'STUB'
 # Records every call. USB_PRESENT=1: the drive mounts. ACTIVE: the units that are running.
 me="$(basename "$0")"
 case "${me}" in
-    restic) echo "restic $* REPO=${RESTIC_REPOSITORY:-} PWFILE=${RESTIC_PASSWORD_FILE:-}" >> "${CALLS}"
+    restic) echo "restic $* REPO=${RESTIC_REPOSITORY:-} PWFILE=${RESTIC_PASSWORD_FILE:-} CACHE=${RESTIC_CACHE_DIR:-}" >> "${CALLS}"
         echo "restic REST=${RESTIC_REST_USERNAME:-}:${RESTIC_REST_PASSWORD:-}" >> "${ENVLOG}" ;;
     podman) echo "podman $*" >> "${CALLS}"; echo "podman MYSQL_PWD=${MYSQL_PWD:-}" >> "${ENVLOG}" ;;
     # curl: the message itself comes on stdin (--data-binary @-); log it after the arguments.
@@ -93,7 +93,7 @@ pw="$(sed -n 's/^RESTIC_PASSWORD=//p' "${T}/var/lib/novrin-server/secrets/backup
 [[ -n "${pw}" ]] && grep -q "Keep a copy of this password somewhere safe (password manager): without it" "${OUT}" \
     && ! grep -qF "${pw}" "${OUT}" "${CALLS}" \
     && [[ "$(stat -c %a "${T}/var/lib/novrin-server/secrets/backups.restic-password")" == 600 ]] \
-    && called 'PWFILE=.*/backups.restic-password$'
+    && called 'PWFILE=[^ ]*/backups.restic-password( |$)'
 result "setup makes the password once, says to keep it, hides it off a tty, gives restic a 0600 file" $?
 
 [[ "$(cksum < "${T}/etc/fstab")" == "${fstab_sum}" ]] && ! grep -rqs novrin-backup "${T}/etc/fstab"
@@ -192,6 +192,15 @@ result "stale-check is quiet before setup" $?
 ns enable backups; rc=$?
 [[ ${rc} -eq 0 ]] && called '^systemctl enable --now novrin-backup.timer novrin-backup-stale.timer'
 result "enable backups after setup turns both timers on" $?
+
+# R51-1: run as the nightly service runs it, with no $HOME: restic still gets a cache folder
+: > "${CALLS}"
+env -u HOME -u XDG_CACHE_HOME -u RESTIC_CACHE_DIR USB_PRESENT=1 "${BIN}" backup run > "${OUT}" 2> "${ERR}"; rc=$?
+[[ ${rc} -eq 0 ]] && called "^restic backup .*CACHE=${T}/var/cache/novrin-backup\$" && [[ -d "${T}/var/cache/novrin-backup" ]]
+result "backup run without \$HOME gives restic its own cache folder" $?
+grep -qx 'CacheDirectory=novrin-backup' "${SRV}/systemd/novrin-backup.service" \
+    && grep -qx 'Environment=RESTIC_CACHE_DIR=%C/novrin-backup' "${SRV}/systemd/novrin-backup.service"
+result "the nightly service gives restic a cache folder" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]
