@@ -2,7 +2,7 @@
 248d49af3e709a230ca6dad6972251a691a399dc0f102f2cb03053d7d382e69a  desktop/shell/runtime/server/apps.tsv
 eefb86ed9c6d221c5be29ddc51c894e3565d4e798a5c5341acf9394e2908ed90  desktop/shell/runtime/server/bin/novrin-server
 5ee81751f1c88d0114a44132389fecb8d3ebe4a77bfeb0bf2968211fea053630  desktop/shell/runtime/server/commands.d/autoupdate.sh
-01450e3fbb41bbec0f3038a29bc9dc42cc1fe53d4a138d078c3c8a13a9bc06c6  desktop/shell/runtime/server/commands.d/backup.sh
+f035173b56075528f7b2dfe9f7884f7f9ecc8f17aca916f67e60ef7f7a418ae6  desktop/shell/runtime/server/commands.d/backup.sh
 045264bb589695d99e4346160888433ce5cf77ae0c8b61ff76c9c7adf7fa56bd  desktop/shell/runtime/server/commands.d/bans.sh
 b48fa55c18eade90e0ff717fa83fbbe2be9ed75bb94426960f1d15a5871f1cd9  desktop/shell/runtime/server/commands.d/connect.sh
 3a431c74a0e090039fe3ef7a8e4fb892f263e0ed08b9946bfb704c5ca4118276  desktop/shell/runtime/server/commands.d/duckdns.sh
