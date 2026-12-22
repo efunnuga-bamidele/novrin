@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+"""The home's public address changes; its public name must follow. This keeps one A record at Porkbun right.
+It is the working part of "novrin-server porkbun" (commands.d/porkbun.sh); DuckDNS has its own (duckdns.sh).
+
+  novrin-porkbun-dns update          run by novrin-porkbun.timer, as a user without any rights
+  novrin-porkbun-dns set-key NAME    these three are for "novrin-server porkbun"
+  novrin-porkbun-dns status
+  novrin-porkbun-dns off
+
+It changes the A record of exactly that name, and only if there is one and no more; set-key makes it if there is none.
+It deletes nothing. Porkbun itself says what the public address is, so nobody else is asked. The API key goes into the
+body of https requests and nowhere else. What Porkbun answers is not repeated in errors, only its error codes: it could
+hold the key.
+
+API: https://porkbun.com/api/json/v3/documentation. Novrin Talk has a tool from the same source (novrin-talk-dns).
+Testing: NOVRIN_SERVER_ROOT prefixes the paths, as in novrin-server; NOVRIN_PORKBUN_API and NOVRIN_PORKBUN_RUN count only with it.
+"""
+import getpass
+import http.client
+import ipaddress
+import json
+import os
+import re
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+ROOT = os.environ.get("NOVRIN_SERVER_ROOT", "")
+TEST = os.environ if ROOT else {}
+API = TEST.get("NOVRIN_PORKBUN_API", "https://api.porkbun.com/api/json/v3")
+WHO = TEST.get("NOVRIN_PORKBUN_API", "https://api-ipv4.porkbun.com/api/json/v3")  # reached over IPv4 only
+KEY = Path(f"{ROOT}/var/lib/novrin-server/secrets/porkbun.json")
+LAST = Path(TEST.get("NOVRIN_PORKBUN_RUN", "/run/novrin-porkbun")) / "last.json"  # how the last run went
+UNIT = "novrin-porkbun"
+NAME = r"([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"  # as in public-name.sh
+LIMIT = 45  # seconds for everything that is asked in one run
+GRACE = 3 * 3600  # failing for less than this is not worth an alarm: the connection may be down
+AGAIN = 24 * 3600  # and while it goes on failing, one alarm a day
+
+HINTS = {
+    "INVALID_API_KEYS_001": "Porkbun does not know this pair of keys. Was one of them deleted, or are they swapped?",
+    "API_KEY_REQUIRED": "Porkbun does not know this pair of keys",
+    "INVALID_USER": "the Porkbun account of this key is not active",
+    "API_ACCESS_DISABLED": "API access is not switched on for this domain at Porkbun",
+    "DOMAIN_NOT_ALLOWED": "the key is limited to other domains. Add this one to it at porkbun.com/account/api",
+    "INSUFFICIENT_SCOPE": "the key may not change DNS records. Give it the permission dns at porkbun.com/account/api",
+    "IP_NOT_ALLOWED": "the key is limited to certain addresses. Take that limit off at porkbun.com/account/api: this home's address changes",
+    "DOMAIN_NOT_FOUND": "the domain is not in this Porkbun account",
+    "INVALID_DOMAIN": "the domain is not in this Porkbun account",
+    "RATE_LIMIT_EXCEEDED": "Porkbun got too many requests",
+}
+
+
+class Trouble(Exception):
+    """Something went wrong, in words that are safe to log."""
+
+
+def ask(base, path, body):
+    """POST to Porkbun. http.client follows no redirect and uses no proxy; the certificate is checked."""
+    url = urlsplit(base)
+    if url.scheme != "https":
+        raise Trouble("only https is used")
+    connection = http.client.HTTPSConnection(url.hostname, url.port, timeout=10, context=ssl.create_default_context())
+    try:
+        connection.request("POST", url.path + path, json.dumps(body), {"Content-Type": "application/json", "User-Agent": UNIT})
+        response = connection.getresponse()
+        status, text = response.status, response.read(1 << 22)
+    except ssl.SSLCertVerificationError:
+        raise Trouble(f"{url.hostname} has no valid certificate, so nothing was sent to it") from None
+    except (OSError, http.client.HTTPException) as error:
+        raise Trouble(f"{url.hostname} does not answer ({type(error).__name__})") from None
+    finally:
+        connection.close()
+    if 300 <= status < 400:
+        raise Trouble(f"{url.hostname} sends us elsewhere ({status}), which is not followed")
+    try:
+        answer = json.loads(text)
+    except (ValueError, RecursionError):
+        answer = None
+    if not isinstance(answer, dict):
+        raise Trouble(f"{url.hostname} gave an answer that makes no sense ({status})")
+    if status != 200 or answer.get("status") != "SUCCESS":
+        code = answer.get("code")
+        code = code if isinstance(code, str) and re.fullmatch(r"[A-Z0-9_]{1,40}", code) else "no code"
+        raise Trouble(f"{HINTS.get(code, 'Porkbun refused')} ({status}, {code})")
+    return answer
+
+
+class Porkbun:
+    def __init__(self, key):
+        self.name, self.domain = key["name"], key.get("domain")
+        self.auth = {"apikey": key["apikey"], "secretapikey": key["secretapikey"]}
+
+    def ask(self, path, **body):
+        return ask(API, path, {**self.auth, **body})
+
+    @property
+    def sub(self):
+        return self.name.removesuffix(self.domain).removesuffix(".")  # '' when the name is the domain itself
+
+    def find_domain(self):
+        """Which domain of the account the name is in. Endings such as .co.uk say nothing about that, so ask."""
+        parts = self.name.split(".")
+        for at in range(len(parts) - 1):
+            domain = ".".join(parts[at:])
+            found = self.ask("/domain/listAll", domain=domain).get("domains")
+            if isinstance(found, list) and any(isinstance(d, dict) and str(d.get("domain")).lower() == domain for d in found):
+                self.domain = domain
+                return
+        raise Trouble(f"this key sees no domain that {self.name} is in. Is it from the right account, and not limited to another domain?")
+
+    def records(self):
+        """The A records of exactly this name: [(id, address)]."""
+        answer = self.ask(f"/dns/retrieveByNameType/{self.domain}/A" + (f"/{self.sub}" if self.sub else "")).get("records")
+        try:
+            found = [(str(r["id"]), str(r["content"]).strip()) for r in answer
+                     if r["type"] == "A" and r["name"].lower().rstrip(".") == self.name]
+        except (TypeError, KeyError, AttributeError):
+            raise Trouble("Porkbun gave a list of records that makes no sense") from None
+        if not all(re.fullmatch("[0-9]+", number) for number, _ in found):
+            raise Trouble("Porkbun gave a list of records that makes no sense")
+        return found
+
+    def record(self):
+        found = self.records()
+        if not found:
+            raise Trouble(f"{self.name} has no A record at Porkbun, so nothing was changed. Make it again: novrin-server porkbun {self.name}")
+        if len(found) > 1:
+            raise Trouble(f"{self.name} has {len(found)} A records at Porkbun, so nothing was changed. Delete all but one there")
+        return found[0]
+
+    def write(self, path, address):
+        """Name and type go along although only the address changes; what is not sent, such as the TTL, stays."""
+        warnings = self.ask(path, name=self.sub, type="A", content=address).get("warnings")
+        for text in warnings if isinstance(warnings, list) else []:  # for example: the domain uses other name servers
+            for secret in self.auth.values():
+                text = str(text).replace(secret, "...")
+            print("Porkbun says: " + "".join(c for c in text if c.isprintable())[:400])
+
+
+def public_address():
+    answer = ask(WHO, "/ip", {}).get("yourIp")
+    try:
+        address = ipaddress.ip_address(answer if isinstance(answer, str) else "")
+    except ValueError:
+        raise Trouble("Porkbun did not say what the address at home is") from None
+    if address.version != 4 or not address.is_global or address.is_multicast or address.is_reserved:
+        raise Trouble(f"the address at home seems to be {address}, which is no public IPv4 address, so nothing was changed")
+    return str(address)
+
+
+def limited(job):
+    """What job() returns, or Trouble after LIMIT. A thread, because no signal gets through while a name is looked up,
+    which can take minutes when the connection is down. One that is given up ends with the program."""
+    got = {}
+    def run():
+        try:
+            got["value"] = job()
+        except BaseException as error:  # raised again below
+            got["error"] = error
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(LIMIT)
+    if "error" in got:
+        raise got["error"]
+    if "value" not in got:
+        raise Trouble("Porkbun took too long")
+    return got["value"]
+
+
+def load_key():
+    given = os.environ.get("CREDENTIALS_DIRECTORY")  # systemd hands it to the service, which cannot read the folder
+    try:
+        key = json.loads((Path(given) / KEY.name if given else KEY).read_text())
+        if all(isinstance(key[k], str) and key[k] for k in ("name", "domain", "apikey", "secretapikey")):
+            return key
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    raise Trouble("the stored key cannot be read. Store it again: novrin-server porkbun <name>")
+
+
+def replace(path, data):
+    """Write a 0600 file in one step."""
+    handle, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(handle, "w") as f:
+            json.dump(data, f)
+        os.rename(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+def last():
+    try:
+        state = json.loads(LAST.read_text())
+    except (OSError, ValueError):
+        return {}
+    return state if isinstance(state, dict) else {}
+
+
+def when(seconds):
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(seconds))
+
+
+def follow():
+    """Make the record right: (the address, the one before if it was another)."""
+    porkbun = Porkbun(load_key())
+    address = public_address()
+    number, now = porkbun.record()
+    if now == address:
+        return address, None
+    porkbun.write(f"/dns/edit/{porkbun.domain}/{number}", address)
+    return address, now
+
+
+def update():
+    state, now = last(), time.time()
+    try:
+        address, before = limited(follow)
+    except Trouble as trouble:
+        since = state.get("since", now)
+        alarm = now - since >= GRACE and now - state.get("alarm", 0) >= AGAIN
+        replace(LAST, {**state, "since": since, "trouble": str(trouble)} | ({"alarm": now} if alarm else {}))
+        if alarm:  # the unit fails, and its OnFailure= tells ntfy
+            sys.exit(f"The public name has not been kept up to date since {when(since)}: {trouble}")
+        if state.get("trouble") != str(trouble):  # once, not every 5 minutes
+            print(f"{trouble}. Trying again every 5 minutes")
+        return
+    replace(LAST, {"ok": now, "address": address})
+    if before is not None:
+        print(f"the address at home is now {address}, and so is the record")
+    elif "trouble" in state:
+        print("it works again")
+
+
+def read_keys():
+    if sys.stdin.isatty():
+        pair = getpass.getpass("API key (not shown): "), getpass.getpass("Secret key (not shown): ")
+    else:
+        pair = sys.stdin.readline(), sys.stdin.readline()
+    pair = [k.strip() for k in pair]
+    if not all(re.fullmatch(r"[!-~]{8,200}", k) for k in pair):
+        raise Trouble("two keys are needed, the API key and then the secret key, each on a line of its own")
+    return pair
+
+
+def set_key(name):
+    if len(name) > 253 or not re.fullmatch(NAME, name):
+        raise Trouble(f"'{name}' is not a name such as home.example.org")
+    api, secret = read_keys()
+    key = {"name": name, "apikey": api, "secretapikey": secret}
+    porkbun = Porkbun(key)
+    def try_it():
+        about = porkbun.ask("/ping")
+        scopes = about.get("scopes")
+        if isinstance(scopes, list) and not {"dns", "full"} & {str(s) for s in scopes}:
+            raise Trouble(HINTS["INSUFFICIENT_SCOPE"])
+        porkbun.find_domain()
+        address = public_address()
+        if not porkbun.records():
+            porkbun.write(f"/dns/create/{porkbun.domain}", address)
+            print(f"Made the A record of {name}: {address}")
+        return about, scopes, address, porkbun.record()[1]
+    about, scopes, address, now = limited(try_it)
+    replace(KEY, {**key, "domain": porkbun.domain})
+    if subprocess.run(["systemctl", "enable", "--now", f"{UNIT}.timer"]).returncode:
+        raise Trouble(f"the key is stored, but {UNIT}.timer does not start")
+    subprocess.run(["systemctl", "start", "--no-block", f"{UNIT}.service"])  # not only when the timer is next due
+    print(f"The key works and is stored. {name} is {now}" + (", as it should be." if now == address else f" and becomes {address} in a moment."))
+    if about.get("domains") == ["all"] or (isinstance(scopes, list) and not {str(s) for s in scopes} <= {"read", "dns"}):
+        print(f"This key may do more than it needs. At porkbun.com/account/api, limit it to {porkbun.domain} and to the permission dns.")
+
+
+def status():
+    if not KEY.exists():
+        print("Off: no key is stored. To turn it on: novrin-server porkbun <name>")
+        return
+    state = last()
+    try:
+        porkbun = Porkbun(load_key())
+        records, address = limited(lambda: (porkbun.records(), public_address()))
+        print(f"Record:       {porkbun.name} A {', '.join(a for _, a in records) or 'none'}")
+        print(f"At home:      {address}")
+    except Trouble as trouble:  # told like the rest: the Cockpit page shows the output only of what succeeds
+        print(f"Not now:      {trouble}")
+    print(f"Last success: {when(state['ok']) if 'ok' in state else 'none since this machine started'}")
+    if "trouble" in state:
+        print(f"Failing since {when(state['since'])}: {state['trouble']}")
+    timer = subprocess.run(["systemctl", "is-active", f"{UNIT}.timer"], capture_output=True, text=True).stdout.strip()
+    print(f"Timer:        {'on, every 5 minutes' if timer == 'active' else timer or 'unknown'}")
+
+
+def off():
+    had = KEY.exists()
+    subprocess.run(["systemctl", "disable", "--now", f"{UNIT}.timer"], check=False)
+    subprocess.run(["systemctl", "stop", f"{UNIT}.service"], check=False)
+    subprocess.run(["systemctl", "reset-failed", f"{UNIT}.service"], check=False, stderr=subprocess.DEVNULL)
+    KEY.unlink(missing_ok=True)
+    LAST.unlink(missing_ok=True)
+    print("Off. The record stays as it is." + (" The key is deleted here; delete it at porkbun.com/account/api too." if had else ""))
+
+
+def main():
+    os.umask(0o077)
+    try:
+        match sys.argv[1:]:
+            case ["update"]: update()
+            case ["set-key", name]: set_key(name)
+            case ["status"]: status()
+            case ["off"]: off()
+            case _: sys.exit(__doc__)
+    except Trouble as trouble:
+        sys.exit(f"novrin-server: {trouble}")
+    except OSError as error:  # a file of ours; what goes wrong with the network is a Trouble
+        sys.exit(f"novrin-server: {error}")
+
+
+if __name__ == "__main__":
+    main()

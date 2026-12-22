@@ -52,6 +52,9 @@ const cases = [
     ["duckdns", B.duckdns("myhome", "0f1e2d3c-aaaa-bbbb-cccc-1234567890ab"), [[N, "duckdns", "myhome"], R, "0f1e2d3c-aaaa-bbbb-cccc-1234567890ab\n"]],
     ["duckdns off", B.duckdnsOff(), [[N, "duckdns", "off"], R, null]],
     ["duckdns status", B.duckdnsStatus(), [[N, "duckdns", "status"], R, null]],
+    ["porkbun", B.porkbun("home.example.com", "pk1_0123456789", "sk1_9876543210"), [[N, "porkbun", "home.example.com"], R, "pk1_0123456789\nsk1_9876543210\n"]],
+    ["porkbun off", B.porkbunOff(), [[N, "porkbun", "off"], R, null]],
+    ["porkbun status", B.porkbunStatus(), [[N, "porkbun", "status"], R, null]],
     ["expose on", B.expose("jellyfin", "on"), [[N, "expose", "jellyfin", "on"], R, null]],
     ["expose off", B.expose("jellyfin", "off"), [[N, "expose", "jellyfin", "off"], R, null]],
     ["expose list", B.exposeList(), [[N, "expose", "list"], R, null]],
@@ -125,6 +128,7 @@ check("unban accepts IPv6 forms", ["::1", "::", "fe80::1", "2001:db8:0:0:0:0:0:1
 refuses("DuckDNS name", (v) => B.duckdns(v, "abc-123"), "myhome", ["MyHome", "-x", "my.home", "a".repeat(64)]);
 refuses("public name", B.publicName, "home.example.com",
     ["localhost", "-x.example.com", "x-.example.com", "a..b.com", ".example.com", "example.com.", "ex_ample.com", `${"a".repeat(64)}.com`, `${"a.".repeat(127)}com`]);
+refuses("Porkbun name", (v) => B.porkbun(v, "pk1_0123456789", "sk1_9876543210"), "home.example.com", ["localhost", "--x", "off"]);
 refuses("USB UUID", B.backupSetupUsb, "1234-ABCD", ["-1234", "zzzz-zzzz"], true);
 refuses("rest address", (v) => B.backupSetupRest(v, "u", "p"), "https://nas.local:8000/novrin",
     ["ftp://nas.local/", "https://user:pw@nas.local/", "https://nas.local/a b", "rest:https://nas.local/", "https://nas.local/../x"]);
@@ -138,6 +142,7 @@ check("expose refuses a state other than on/off", [throws(() => B.expose("jellyf
 check("a password with a line break is refused", [throws(() => B.sambaAdd("ada", "a\nb")), throws(() => B.sambaAdd("ada", "")),
     throws(() => B.backupSetupRest("https://nas.local/", "u\nx", "p")), throws(() => B.sambaAdd("ada", "x".repeat(1025)))], [true, true, true, true]);
 check("a DuckDNS token is refused when not one", [throws(() => B.duckdns("myhome", "tok;en")), throws(() => B.duckdns("myhome", ""))], [true, true]);
+check("a Porkbun key is refused when not one, and not repeated", ["short", "a\nbcdefgh", "with space"].map((v) => { try { B.porkbun("home.example.com", v, "sk1_9876543210"); return "ok"; } catch (e) { return e.message.includes(v); } }), [false, false, false]);
 
 // --- secrets only ever on stdin -----------------------------------------------------------------
 const SECRET = "Pa55-word-XYZ";
@@ -145,15 +150,16 @@ const withSecrets = [
     B.sambaAdd("ada", SECRET),
     B.backupSetupRest("https://nas.local:8000/novrin", "restuser-" + SECRET, SECRET),
     B.duckdns("myhome", SECRET),
+    B.porkbun("home.example.com", "pk-" + SECRET, SECRET),
 ];
 check("secrets are never in argv", withSecrets.filter((c) => c.argv.some((a) => a.includes(SECRET))).length, 0);
-check("secrets are on stdin, one line each", withSecrets.map((c) => c.input.split("\n").filter((l) => l.includes(SECRET)).length), [1, 2, 1]);
+check("secrets are on stdin, one line each", withSecrets.map((c) => c.input.split("\n").filter((l) => l.includes(SECRET)).length), [1, 2, 1, 2]);
 check("only the secret-taking commands have stdin", cases.filter(([, c]) => c.input !== null).map(([, c]) => c.action).sort(),
-    ["backupSetupRest", "duckdns", "sambaAdd"]);
+    ["backupSetupRest", "duckdns", "porkbun", "sambaAdd"]);
 
 // --- destructive actions ------------------------------------------------------------------------
-const WANT_DESTRUCTIVE = ["disable", "restore", "vpnRemoveDevice", "sambaRemove", "unban", "sshOff", "publicNameClear", "duckdnsOff", "exitNodeOff", "remoteOff", "autoupdateNow",
-    "publicName", "expose", "duckdns", "backupSetupUsb", "backupSetupRest", "backupSetupSftp"];
+const WANT_DESTRUCTIVE = ["disable", "restore", "vpnRemoveDevice", "sambaRemove", "unban", "sshOff", "publicNameClear", "duckdnsOff", "porkbunOff", "exitNodeOff", "remoteOff", "autoupdateNow",
+    "publicName", "expose", "duckdns", "porkbun", "backupSetupUsb", "backupSetupRest", "backupSetupSftp"];
 check("DESTRUCTIVE holds every destructive action", WANT_DESTRUCTIVE.filter((a) => !C.DESTRUCTIVE.has(a)), []);
 check("DESTRUCTIVE holds nothing else", [...C.DESTRUCTIVE].filter((a) => !WANT_DESTRUCTIVE.includes(a)), []);
 check("the restore dry run is not destructive, the --yes one is", [C.DESTRUCTIVE.has(B.restoreDryRun("immich").action), C.DESTRUCTIVE.has(B.restore("immich").action)], [false, true]);

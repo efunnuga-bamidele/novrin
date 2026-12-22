@@ -6,7 +6,7 @@
             "order": 5,
             "path": "index.html",
             "keywords": [
-                { "matches": ["novrin", "apps", "backup", "restore", "vpn", "samba", "duckdns", "headscale", "certificate"] }
+                { "matches": ["novrin", "apps", "backup", "restore", "vpn", "samba", "duckdns", "porkbun", "headscale", "certificate"] }
             ]
         }
     },

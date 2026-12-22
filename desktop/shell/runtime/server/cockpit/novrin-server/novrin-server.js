@@ -357,6 +357,8 @@
             // null: the overview could not read the setting (no administrative access), not "off".
             $("#remote-state").textContent = r == null ? "Unknown (needs administrative access)" : r.on ? `On: ${r.url}` : "Off";
         });
+        // Last: it asks Porkbun, which can take a while.
+        await busy(null, $("#porkbun"), async () => { $("#porkbun-status").textContent = (await act(B.porkbunStatus())).trim(); });
         return panel;
     }
     function wireRemote() {
@@ -396,6 +398,20 @@
         });
         $("#duckdns-off").addEventListener("click", (e) => busy(e.currentTarget, dd, async () => {
             if (await act(B.duckdnsOff()) != null) await loadNames();
+        }));
+        const pb = $("#porkbun");
+        pb.addEventListener("submit", (e) => {
+            e.preventDefault();
+            busy(e.submitter, pb, async () => {
+                const f = pb.elements;
+                const cmd = B.porkbun(f.namedItem("name").value.trim().toLowerCase(), f.key.value.trim(), f.secret.value.trim());
+                f.key.value = ""; f.secret.value = "";
+                await act(cmd);
+                await loadNames();
+            });
+        });
+        $("#porkbun-off").addEventListener("click", (e) => busy(e.currentTarget, pb, async () => {
+            if (await act(B.porkbunOff()) != null) await loadNames();
         }));
     }
 

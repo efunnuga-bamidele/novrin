@@ -75,13 +75,25 @@ it asks for. Only Headscale's public site answers. A LAN browser on IPv6 is let 
 IPv6 prefix, which Caddy reads at each start: after your ISP changes that prefix, run
 `sudo systemctl restart caddy`, or reboot.
 
-## Public name and DuckDNS
+## Public name, your own domain and DuckDNS
 
 Headscale, the VPN and any public Caddy site need a name that points at your network's public
 address.
 
 - **Your own domain**: point an A record at your public address, then
   `sudo novrin-server public-name home.example.org`. `novrin-server public-name show` prints it.
+- **Your own domain at Porkbun**, when your address at home changes: at porkbun.com, switch on **API
+  Access** in the details of that one domain, then make a key at porkbun.com/account/api. Limit it to
+  the domain and to the permission `dns`, but **not** to IP addresses, because yours changes. Then
+  `sudo novrin-server porkbun home.example.org` asks for the API key and the secret key without
+  showing them, tries them, makes the A record if there is none and sets the public name.
+  `novrin-porkbun.timer` then corrects that one record every 5 minutes; it changes no other record
+  and deletes none. `sudo novrin-server porkbun status` shows how it is going; after 3 hours of trouble
+  an alert goes out through ntfy, then one a day. `sudo novrin-server porkbun off` stops it and deletes
+  the key here; delete it at Porkbun too. The key is in
+  `/var/lib/novrin-server/secrets/porkbun.json` (root only). Whoever steals it can point the domain
+  elsewhere, so delete it at Porkbun if you suspect that.
+- **Other names in the same domain** need no updater: make them a CNAME to this name at Porkbun.
 - **No domain (free)**: make an account at duckdns.org, add a subdomain, then
   `sudo novrin-server duckdns <subdomain>`. It asks for the DuckDNS token (shown at the top of
   duckdns.org); the token is not shown as you type and is never put on a command line. It is kept
@@ -89,6 +101,11 @@ address.
   `<subdomain>.duckdns.org`, and `novrin-duckdns.timer` tells DuckDNS your current address every 5
   minutes. `novrin-server duckdns status` shows whether the timer is on and the last successful
   update; a refused update sends an alert through ntfy.
+- **Both**: DuckDNS and Porkbun can be on together. They update different names, so when one is down the
+  other still leads home. The one set last is the public name; `sudo novrin-server public-name <name>`
+  chooses. A VPN profile holds one name, so give a device a second profile for the other.
+- With a commercial VPN on, this machine's public address is the VPN's, and both names would point
+  there. Keep it off on the server.
 - `sudo novrin-server duckdns off` stops the updates and deletes the token file. The public name
   stays until `sudo novrin-server public-name clear`, which refuses while Headscale is on (its
   public site needs the name).
