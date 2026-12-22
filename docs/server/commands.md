@@ -68,6 +68,12 @@ novrin-server garage init [--capacity SIZE] [BUCKET...]
                                           an API key for Headplane (90 days), list the devices
   novrin-server headscale approve-exit <node-id> | join-help
                                           let a device be an exit node | how devices join
+  novrin-server home-network [status]     does the firewall treat this network as home or as public
+  novrin-server home-network on | off     treat the network this machine is on now as your home
+                                          network (its devices reach your apps and the VPN) | as public
+  novrin-server porkbun <name> | off | status
+                                          a name in your own domain at Porkbun (home.example.org),
+                                          updated every 5 minutes (asks for the API key; root) | stop | show
   novrin-server public-name <name> | clear | show
                                           the public name of this machine (your own domain, e.g.
                                           home.example.org); set, remove (root) or print it

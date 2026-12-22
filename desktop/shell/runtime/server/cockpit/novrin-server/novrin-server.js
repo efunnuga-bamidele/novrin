@@ -352,6 +352,7 @@
         const panel = $("#p-names");
         await busy(null, $("#public-name"), async () => { $("#public-name-show").textContent = (await act(B.publicNameShow())).trim(); });
         await busy(null, $("#duckdns"), async () => { $("#duckdns-status").textContent = (await act(B.duckdnsStatus())).trim(); });
+        await busy(null, $("#porkbun"), async () => { $("#porkbun-status").textContent = (await act(B.porkbunStatus())).trim(); });
         await busy(null, $("#remote"), async () => {
             const r = (await overview()).remote;
             // null: the overview could not read the setting (no administrative access), not "off".
@@ -396,6 +397,20 @@
         });
         $("#duckdns-off").addEventListener("click", (e) => busy(e.currentTarget, dd, async () => {
             if (await act(B.duckdnsOff()) != null) await loadNames();
+        }));
+        const pb = $("#porkbun");
+        pb.addEventListener("submit", (e) => {
+            e.preventDefault();
+            busy(e.submitter, pb, async () => {
+                const f = pb.elements;
+                const cmd = B.porkbun(f.namedItem("name").value.trim().toLowerCase(), f.key.value.trim(), f.secret.value.trim());
+                f.key.value = ""; f.secret.value = "";
+                await act(cmd);
+                await loadNames();
+            });
+        });
+        $("#porkbun-off").addEventListener("click", (e) => busy(e.currentTarget, pb, async () => {
+            if (await act(B.porkbunOff()) != null) await loadNames();
         }));
     }
 

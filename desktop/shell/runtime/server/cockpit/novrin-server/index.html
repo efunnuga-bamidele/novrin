@@ -188,6 +188,18 @@
                 <button type="button" class="btn danger" id="duckdns-off">Turn off</button>
             </div>
         </form>
+        <form class="card" id="porkbun">
+            <h2>Your own domain (Porkbun)</h2>
+            <pre class="out" id="porkbun-status"></pre>
+            <label>Name<input name="name" placeholder="home.example.com" autocomplete="off"></label>
+            <label>API key<input name="key" type="password" autocomplete="off"></label>
+            <label>Secret key<input name="secret" type="password" autocomplete="off"></label>
+            <p class="err" role="alert" hidden></p>
+            <div class="actions">
+                <button type="submit" class="btn">Turn on</button>
+                <button type="button" class="btn danger" id="porkbun-off">Turn off</button>
+            </div>
+        </form>
         <div class="card" id="remote">
             <h2>Remote access (Tailscale)</h2>
             <p class="sub">First run <code>sudo tailscale up</code> and turn on HTTPS certificates in the Tailscale admin console (DNS page). Turning it on checks that the certificate arrived.</p>

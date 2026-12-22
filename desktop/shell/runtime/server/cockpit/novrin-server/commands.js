@@ -91,6 +91,10 @@
         if (/[\r\n\0]/.test(v)) throw new Error(`${what}: a line break is not allowed`);
         return v;
     }
+    const porkbunKey = (v, what) => {  // never quoted in the error: it is a secret
+        if (typeof v !== "string" || !/^[!-~]{8,200}$/.test(v)) throw new Error(`${what}: not a Porkbun ${what}`);
+        return v;
+    };
     const duckToken = (v) => {
         secret(v, "token");
         if (!/^[A-Za-z0-9-]{1,128}$/.test(v)) throw new Error("token: not a DuckDNS token");
@@ -147,6 +151,10 @@
         duckdns: (sub, token) => root("duckdns", duckSub(sub), ["duckdns", sub], duckToken(token) + "\n"),
         duckdnsOff: () => root("duckdnsOff", "this server", ["duckdns", "off"]),
         duckdnsStatus: () => root("duckdnsStatus", "", ["duckdns", "status"]),
+        porkbun: (host, key, secretKey) => root("porkbun", hostname(host), ["porkbun", host],
+            porkbunKey(key, "API key") + "\n" + porkbunKey(secretKey, "secret key") + "\n"),
+        porkbunOff: () => root("porkbunOff", "this server", ["porkbun", "off"]),
+        porkbunStatus: () => root("porkbunStatus", "", ["porkbun", "status"]),
         expose: (id, state) => root("expose", appId(id), ["expose", id, onOff(state)]),
         exposeList: () => root("exposeList", "", ["expose", "list"]),
         remoteOn: () => root("remoteOn", "", ["remote", "on"]),
@@ -176,8 +184,8 @@
 
     // Actions that change or remove something the person may want back: one confirm dialog first.
     const DESTRUCTIVE = new Set(["disable", "restore", "vpnRemoveDevice", "sambaRemove", "unban", "sshOff",
-        "publicNameClear", "duckdnsOff", "exitNodeOff", "remoteOff", "autoupdateNow",
-        "publicName", "expose", "duckdns", "backupSetupUsb", "backupSetupRest", "backupSetupSftp"]);
+        "publicNameClear", "duckdnsOff", "porkbunOff", "exitNodeOff", "remoteOff", "autoupdateNow",
+        "publicName", "expose", "duckdns", "porkbun", "backupSetupUsb", "backupSetupRest", "backupSetupSftp"]);
     // What the confirm dialog calls each of them.
     const LABELS = {
         disable: "Turn off app",
@@ -188,12 +196,14 @@
         sshOff: "Turn off SSH",
         publicNameClear: "Clear public name",
         duckdnsOff: "Turn off DuckDNS",
+        porkbunOff: "Turn off Porkbun updates (deletes the stored key)",
         exitNodeOff: "Turn off exit node",
         remoteOff: "Turn off remote access",
         autoupdateNow: "Update all apps now",
         publicName: "Change public name (replaces the current one)",
         expose: "Put app on the internet",
         duckdns: "Set DuckDNS (replaces the stored token)",
+        porkbun: "Set Porkbun name (replaces the stored key and the public name)",
         backupSetupUsb: "Set backup to a USB drive (replaces the backup target)",
         backupSetupRest: "Set backup to a rest-server (replaces the backup target)",
         backupSetupSftp: "Set backup to an SFTP server (replaces the backup target)",

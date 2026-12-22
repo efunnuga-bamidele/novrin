@@ -1,0 +1,11 @@
+# Turned on only by "novrin-server porkbun <name>", off by "novrin-server porkbun off".
+[Unit]
+Description=Novrin Server: keep the public name at Porkbun on this home's address, every 5 minutes
+
+[Timer]
+OnActiveSec=1min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

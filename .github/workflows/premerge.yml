@@ -230,6 +230,8 @@ jobs:
         run: bash tools/tests/test-novrin-server-admin.sh
       - name: Novrin Server remote reach (public name, DuckDNS, reach-check, Headscale, exit node, auto-updates, expose)
         run: bash tools/tests/test-novrin-server-remote.sh
+      - name: Novrin Server own domain at Porkbun (the record follows the address, key on stdin only, https checked)
+        run: python3 tools/tests/test-novrin-server-porkbun.py
       - name: Novrin Server CA trust (Caddy's root in the system trust store, rotation, non-CA refused)
         run: bash tools/tests/test-server-ca-trust.sh
       - name: Novrin Server Cockpit TLS (Cockpit's certificate on 9090 signed by Caddy's root, renewed when due)
