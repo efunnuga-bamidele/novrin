@@ -150,8 +150,9 @@ put "${SERVER}/config/forgejorunner/novrin-runner.sysusers" /usr/lib/sysusers.d/
 put "${SERVER}/config/porkbun/novrin-porkbun.sysusers" /usr/lib/sysusers.d/novrin-porkbun.conf
 # R54-2: systemd-sysusers skips a line it cannot read with only a warning, and the service then has no user.
 for u in novrin-pocketbase novrin-runner novrin-porkbun; do
-    if systemd-sysusers --dry-run "/usr/lib/sysusers.d/${u}.conf" 2>&1 | grep -E "not a valid|Failed|ignoring"; then
-        echo "sysusers.d/${u}.conf is not valid" >&2; exit 1
+    out="$(systemd-sysusers --dry-run "/usr/lib/sysusers.d/${u}.conf" 2>&1 || true)"
+    if [[ "${out}" == *"${u}.conf:"* ]]; then  # "<file>:<line>: <why>"
+        echo "sysusers.d/${u}.conf is not valid: ${out}" >&2; exit 1
     fi
 done
 
