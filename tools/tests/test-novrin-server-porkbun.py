@@ -408,6 +408,23 @@ class Dns(unittest.TestCase):
         self.assertEqual(out.split(), ["https://api.porkbun.com/api/json/v3", "https://api-ipv4.porkbun.com/api/json/v3",
                                        "/var/lib/novrin-server/secrets/porkbun.json", "/run/novrin-porkbun/last.json"])
 
+    def test_the_service_has_a_fixed_user(self):
+        """DynamicUser= with RuntimeDirectory= needs a symlink in /run, and SELinux denies systemd that (R54-1)."""
+        unit = (SERVER / "systemd/novrin-porkbun.service").read_text().splitlines()
+        self.assertIn("User=novrin-porkbun", unit)
+        self.assertFalse([line for line in unit if line.startswith("DynamicUser=")])
+        self.assertIn("/usr/lib/sysusers.d/novrin-porkbun.conf", (SERVER.parents[2] / "image/build_files/server.sh").read_text())
+
+    def test_the_system_users_have_a_name_that_sysusers_takes(self):
+        """A colon in it, and the user is never made (R54-2)."""
+        files = sorted(SERVER.glob("config/*/*.sysusers"))
+        self.assertGreaterEqual(len(files), 3)
+        for file in files:
+            users = [line for line in file.read_text().splitlines() if line.startswith("u ")]
+            self.assertTrue(users, file)
+            for line in users:
+                self.assertRegex(line, r'^u [a-z-]+ - "[^":]+" ', file)
+
     # novrin-server porkbun
 
     def command(self, *args, answer=f"{API}\n{SECRET}\n"):

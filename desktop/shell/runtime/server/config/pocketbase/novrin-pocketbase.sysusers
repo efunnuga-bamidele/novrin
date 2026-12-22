@@ -1,2 +1,2 @@
 # Novrin Server: the system user PocketBase runs as (novrin-pocketbase.service).
-u novrin-pocketbase - "Novrin Server: PocketBase" /var/lib/novrin-server/pocketbase /usr/sbin/nologin
+u novrin-pocketbase - "Novrin Server PocketBase" /var/lib/novrin-server/pocketbase /usr/sbin/nologin
