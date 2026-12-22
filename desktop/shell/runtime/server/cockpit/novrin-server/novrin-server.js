@@ -352,12 +352,13 @@
         const panel = $("#p-names");
         await busy(null, $("#public-name"), async () => { $("#public-name-show").textContent = (await act(B.publicNameShow())).trim(); });
         await busy(null, $("#duckdns"), async () => { $("#duckdns-status").textContent = (await act(B.duckdnsStatus())).trim(); });
-        await busy(null, $("#porkbun"), async () => { $("#porkbun-status").textContent = (await act(B.porkbunStatus())).trim(); });
         await busy(null, $("#remote"), async () => {
             const r = (await overview()).remote;
             // null: the overview could not read the setting (no administrative access), not "off".
             $("#remote-state").textContent = r == null ? "Unknown (needs administrative access)" : r.on ? `On: ${r.url}` : "Off";
         });
+        // Last: it asks Porkbun, which can take a while.
+        await busy(null, $("#porkbun"), async () => { $("#porkbun-status").textContent = (await act(B.porkbunStatus())).trim(); });
         return panel;
     }
     function wireRemote() {

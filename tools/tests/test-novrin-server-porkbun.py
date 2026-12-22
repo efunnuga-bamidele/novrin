@@ -300,6 +300,28 @@ class Dns(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("took too long", said)
 
+    def test_a_name_lookup_that_hangs_is_given_up(self):
+        """A real one hangs in C, where no signal handler runs; a sleep with the alarm held back stands for that."""
+        slow = self.tmp / "bin/slow"
+        text = TOOL.read_text().replace("\nLIMIT = 45 ", "\nLIMIT = 1 ")
+        text = text.replace("\ndef main():", "\ndef hang(*_):\n    import signal\n    signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGALRM])\n    time.sleep(8)\n\n\nsocket = __import__('socket')\nsocket.getaddrinfo = hang\n\n\ndef main():")
+        slow.write_text(text)
+        slow.chmod(0o755)
+        began = time.monotonic()
+        code, said = self.run_it(slow, "update")
+        self.assertLess(time.monotonic() - began, 6)
+        self.assertEqual(code, 0)
+        self.assertIn("took too long", said)
+        self.assertIn("since", json.loads(self.last.read_text()))
+
+    def test_status_in_trouble_still_tells_everything(self):
+        self.porkbun.instead["/ip"] = lambda handler: handler.send(503, b"")
+        self.update()
+        code, said = self.admin("status")
+        self.assertEqual(code, 0, said)
+        for text in ("Not now:", "503", "Failing since", "Last success: none"):
+            self.assertIn(text, said)
+
     def test_trouble_is_told_once_and_fails_after_hours(self):
         self.porkbun.instead["/ip"] = lambda handler: handler.send(503, b"")
         self.assertIn("Trying again", self.update()[1])
@@ -415,9 +437,14 @@ class Dns(unittest.TestCase):
         self.assertEqual((wireguard / "endpoint").read_text(), NAME + "\n")
         self.assertIn("enable --now novrin-porkbun.timer", self.calls.read_text())
         self.assertNotIn("duckdns", self.calls.read_text())  # DuckDNS stays as it is
+        self.assertIn("start --no-block novrin-porkbun.service", self.calls.read_text())
         self.assertEqual(self.command("status")[0], 0)
+        self.calls.write_text("")
+        self.assertEqual(self.command("update")[0], 0)
+        self.assertEqual(self.calls.read_text(), "start novrin-porkbun.service\n")
         self.assertEqual(self.command("off")[0], 0)
         self.assertEqual((self.key.exists(), self.public_name()), (False, f"NOVRIN_PUBLIC_NAME={NAME}"))
+        self.assertNotEqual(self.command("update")[0], 0)
 
     def test_the_command_refuses_other_words(self):
         for args in ((), ("--create",), (NAME, "x")):

@@ -12,7 +12,7 @@ a9016020603b63b8ab31782a356760ad3ca9e37d59a26c60b3aba2a2b5df7f23  desktop/shell/
 dbc9fcb2c8cafcd1fd7ab1b96f7299499604891a5d2122ee854c41abac157cc4  desktop/shell/runtime/server/commands.d/garage.sh
 89e4b53ff19a9bb9a7f23eae1f96552135075e1db767740c4d47576fe812bc6b  desktop/shell/runtime/server/commands.d/headscale.sh
 8f0e62b76d296ffc37f42f4fc95ce27517bd338eb8052c5de80365bc916707d6  desktop/shell/runtime/server/commands.d/home-network.sh
-3b55a1818f0f73c3d58f58446f22e686f0cb448ea3c6040776f01931b56dc265  desktop/shell/runtime/server/commands.d/porkbun.sh
+5e724a2e3b0aeb7c2788c048b501aed8437198fde47de55683d7ac66990ebca8  desktop/shell/runtime/server/commands.d/porkbun.sh
 7d18282060d96c500aadbd3c0bd508fb0edcfa1d3fdb82f3e65e9be7a2bd8180  desktop/shell/runtime/server/commands.d/public-name.sh
 e5a207fcb46bf5273bf17561d83a25c20560943ca1c901e8dceac82ec1ef93d6  desktop/shell/runtime/server/commands.d/reach-check.sh
 8711c70efcf0f25d117497d3ccf343afd5048235bc411f02cdff7f12c4af4595  desktop/shell/runtime/server/commands.d/restore.sh

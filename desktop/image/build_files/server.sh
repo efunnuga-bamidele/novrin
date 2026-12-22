@@ -160,9 +160,9 @@ done
 # novrin-ca-trust-user (R43-2): each person's NSS database (Chrome, Brave) trusts that anchor too, at
 # login and when it changes. User units, in their own folder so the system-unit install above skips them.
 put_exec "${SERVER}/libexec/novrin-ca-trust-user" /usr/libexec/novrin-server/novrin-ca-trust-user
-# R44-41: Novrin Server Control's launcher and window (cockpit-desktop, Chrome --app).
 # R53-2: keeps the public name in your own domain at Porkbun on this home's address ("novrin-server porkbun").
 put_exec "${SERVER}/libexec/novrin-porkbun-dns" /usr/libexec/novrin-server/novrin-porkbun-dns
+# R44-41: Novrin Server Control's launcher and window (cockpit-desktop, Chrome --app).
 put_exec "${SERVER}/libexec/novrin-server-control" /usr/libexec/novrin-server/novrin-server-control
 put_exec "${SERVER}/libexec/novrin-server-control-window" /usr/libexec/novrin-server/novrin-server-control-window
 test -x /usr/libexec/cockpit-desktop || { echo "cockpit-desktop is missing (cockpit-ws): Novrin Server Control needs it" >&2; exit 1; }

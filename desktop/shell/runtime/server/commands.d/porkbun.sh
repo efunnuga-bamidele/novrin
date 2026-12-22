@@ -12,7 +12,12 @@ PORKBUN_DNS="${ROOT}/usr/libexec/novrin-server/novrin-porkbun-dns"
 cmd_main() {
     [[ $# -eq 1 ]] || usage
     case "$1" in
-        off|status|update)
+        update)  # the service does it, not root: it owns the note of how the last run went
+            need_root
+            [[ -f "${SECRETS}/porkbun.json" ]] || die "Porkbun is off (novrin-server porkbun <name>)"
+            systemctl start novrin-porkbun.service || die "the update failed: journalctl -u novrin-porkbun -n 20"
+            echo "Asked for an update. How it went: novrin-server porkbun status" ;;
+        off|status)
             need_root
             "${PORKBUN_DNS}" "$1" || exit 1
             [[ "$1" != off ]] || echo "The public name stays; change it with: novrin-server public-name <name>" ;;

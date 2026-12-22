@@ -21,11 +21,11 @@ import ipaddress
 import json
 import os
 import re
-import signal
 import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -154,11 +154,23 @@ def public_address():
     return str(address)
 
 
-def limited(seconds):
-    def late(*_):
+def limited(job):
+    """What job() returns, or Trouble after LIMIT. A thread, because no signal gets through while a name is looked up,
+    which can take minutes when the connection is down. One that is given up ends with the program."""
+    got = {}
+    def run():
+        try:
+            got["value"] = job()
+        except BaseException as error:  # raised again below
+            got["error"] = error
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(LIMIT)
+    if "error" in got:
+        raise got["error"]
+    if "value" not in got:
         raise Trouble("Porkbun took too long")
-    signal.signal(signal.SIGALRM, late)
-    signal.alarm(seconds)
+    return got["value"]
 
 
 def load_key():
@@ -209,11 +221,9 @@ def follow():
 
 def update():
     state, now = last(), time.time()
-    limited(LIMIT)
     try:
-        address, before = follow()
+        address, before = limited(follow)
     except Trouble as trouble:
-        signal.alarm(0)
         since = state.get("since", now)
         alarm = now - since >= GRACE and now - state.get("alarm", 0) >= AGAIN
         replace(LAST, {**state, "since": since, "trouble": str(trouble)} | ({"alarm": now} if alarm else {}))
@@ -222,7 +232,6 @@ def update():
         if state.get("trouble") != str(trouble):  # once, not every 5 minutes
             print(f"{trouble}. Trying again every 5 minutes")
         return
-    signal.alarm(0)
     replace(LAST, {"ok": now, "address": address})
     if before is not None:
         print(f"the address at home is now {address}, and so is the record")
@@ -247,22 +256,23 @@ def set_key(name):
     api, secret = read_keys()
     key = {"name": name, "apikey": api, "secretapikey": secret}
     porkbun = Porkbun(key)
-    limited(LIMIT)
-    about = porkbun.ask("/ping")
-    scopes = about.get("scopes")
-    if isinstance(scopes, list) and not {"dns", "full"} & {str(s) for s in scopes}:
-        raise Trouble(HINTS["INSUFFICIENT_SCOPE"])
-    porkbun.find_domain()
-    address = public_address()
-    if not porkbun.records():
-        porkbun.write(f"/dns/create/{porkbun.domain}", address)
-        print(f"Made the A record of {name}: {address}")
-    _, now = porkbun.record()
-    signal.alarm(0)
+    def try_it():
+        about = porkbun.ask("/ping")
+        scopes = about.get("scopes")
+        if isinstance(scopes, list) and not {"dns", "full"} & {str(s) for s in scopes}:
+            raise Trouble(HINTS["INSUFFICIENT_SCOPE"])
+        porkbun.find_domain()
+        address = public_address()
+        if not porkbun.records():
+            porkbun.write(f"/dns/create/{porkbun.domain}", address)
+            print(f"Made the A record of {name}: {address}")
+        return about, scopes, address, porkbun.record()[1]
+    about, scopes, address, now = limited(try_it)
     replace(KEY, {**key, "domain": porkbun.domain})
     if subprocess.run(["systemctl", "enable", "--now", f"{UNIT}.timer"]).returncode:
         raise Trouble(f"the key is stored, but {UNIT}.timer does not start")
-    print(f"The key works and is stored. {name} is {now}" + (", as it should be." if now == address else f" and becomes {address} in a minute or two."))
+    subprocess.run(["systemctl", "start", "--no-block", f"{UNIT}.service"])  # not only when the timer is next due
+    print(f"The key works and is stored. {name} is {now}" + (", as it should be." if now == address else f" and becomes {address} in a moment."))
     if about.get("domains") == ["all"] or (isinstance(scopes, list) and not {str(s) for s in scopes} <= {"read", "dns"}):
         print(f"This key may do more than it needs. At porkbun.com/account/api, limit it to {porkbun.domain} and to the permission dns.")
 
@@ -271,22 +281,19 @@ def status():
     if not KEY.exists():
         print("Off: no key is stored. To turn it on: novrin-server porkbun <name>")
         return
-    state, failed = last(), None
-    limited(LIMIT)
+    state = last()
     try:
         porkbun = Porkbun(load_key())
-        print(f"Record:       {porkbun.name} A {', '.join(a for _, a in porkbun.records()) or 'none'}", flush=True)
-        print(f"At home:      {public_address()}")
-    except Trouble as trouble:
-        failed = trouble
-    signal.alarm(0)
+        records, address = limited(lambda: (porkbun.records(), public_address()))
+        print(f"Record:       {porkbun.name} A {', '.join(a for _, a in records) or 'none'}")
+        print(f"At home:      {address}")
+    except Trouble as trouble:  # told like the rest: the Cockpit page shows the output only of what succeeds
+        print(f"Not now:      {trouble}")
     print(f"Last success: {when(state['ok']) if 'ok' in state else 'none since this machine started'}")
     if "trouble" in state:
         print(f"Failing since {when(state['since'])}: {state['trouble']}")
     timer = subprocess.run(["systemctl", "is-active", f"{UNIT}.timer"], capture_output=True, text=True).stdout.strip()
-    print(f"Timer:        {'on, every 5 minutes' if timer == 'active' else timer or 'unknown'}", flush=True)
-    if failed:
-        raise failed
+    print(f"Timer:        {'on, every 5 minutes' if timer == 'active' else timer or 'unknown'}")
 
 
 def off():
