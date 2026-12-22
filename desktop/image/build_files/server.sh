@@ -147,6 +147,14 @@ install -D -m 0755 /tmp/novrin-pocketbase/out/pocketbase /usr/libexec/novrin-ser
 rm -rf /tmp/novrin-pocketbase
 put "${SERVER}/config/pocketbase/novrin-pocketbase.sysusers" /usr/lib/sysusers.d/novrin-pocketbase.conf
 put "${SERVER}/config/forgejorunner/novrin-runner.sysusers" /usr/lib/sysusers.d/novrin-runner.conf
+put "${SERVER}/config/porkbun/novrin-porkbun.sysusers" /usr/lib/sysusers.d/novrin-porkbun.conf
+# R54-2: systemd-sysusers skips a line it cannot read with only a warning, and the service then has no user.
+for u in novrin-pocketbase novrin-runner novrin-porkbun; do
+    out="$(systemd-sysusers --dry-run "/usr/lib/sysusers.d/${u}.conf" 2>&1 || true)"
+    if [[ "${out}" == *"${u}.conf:"* ]]; then  # "<file>:<line>: <why>"
+        echo "sysusers.d/${u}.conf is not valid: ${out}" >&2; exit 1
+    fi
+done
 
 # --- The core runs at boot. Quadlet units (Homepage) are generated and enable themselves through
 # their own [Install] section; they are never systemctl-enabled.

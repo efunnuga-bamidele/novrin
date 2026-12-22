@@ -1,4 +1,4 @@
-# Runs as a user that exists only while it runs, without a capability. systemd reads the key as root and hands it over;
+# Runs as its own user (sysusers.d), without a capability. systemd reads the key as root and hands it over;
 # the service itself cannot open the secrets folder. It fails only after 3 hours of trouble, then once a day.
 # Started by novrin-porkbun.timer, which "novrin-server porkbun <name>" turns on.
 [Unit]
@@ -10,7 +10,7 @@ OnFailure=novrin-server-alert@%n.service
 Type=oneshot
 ExecStart=/usr/libexec/novrin-server/novrin-porkbun-dns update
 TimeoutStartSec=2min
-DynamicUser=yes
+User=novrin-porkbun
 LoadCredential=porkbun.json:/var/lib/novrin-server/secrets/porkbun.json
 RuntimeDirectory=novrin-porkbun
 RuntimeDirectoryPreserve=yes

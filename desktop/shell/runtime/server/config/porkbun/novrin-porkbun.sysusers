@@ -1,0 +1,3 @@
+# Novrin Server: the system user the Porkbun updates run as (novrin-porkbun.service). Not DynamicUser=:
+# with a RuntimeDirectory= that needs a symlink in /run, which SELinux denies systemd (R54-1).
+u novrin-porkbun - "Novrin Server Porkbun updates" - /usr/sbin/nologin
